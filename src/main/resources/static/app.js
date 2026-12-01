@@ -13,6 +13,9 @@
   var DEFAULT_PRESET_DAYS = 30;
   var LATE_LIMIT = 20;
   var SVG_NS = 'http://www.w3.org/2000/svg';
+  var THEME_KEY = 'ops-theme';
+  var DEFAULT_THEME = 'dark'; // AC-4: the OS colour-scheme preference is deliberately ignored
+  var THEME_LABELS = { light: 'Light theme', dark: 'Dark theme' };
 
   // ---------- API client ----------
 
@@ -122,7 +125,8 @@
       chartOnTime: document.getElementById('chart-on-time'),
       chartTickets: document.getElementById('chart-tickets'),
       lateBody: document.getElementById('late-body'),
-      vendors: document.getElementById('vendors-list')
+      vendors: document.getElementById('vendors-list'),
+      themeToggle: document.getElementById('theme-toggle')
     };
 
     var state = {
@@ -136,8 +140,60 @@
       tickets: [],
       vendors: [],
       error: null,
-      vendorsError: null
+      vendorsError: null,
+      theme: DEFAULT_THEME
     };
+
+    // ---------- Theme (TODO-231) ----------
+    // Colours live only in style.css as CSS variables keyed on <html data-theme>.
+
+    function themeStore() {
+      try {
+        return (document.defaultView && document.defaultView.localStorage) || null;
+      } catch (e) {
+        return null; // storage blocked: fall back to the default theme
+      }
+    }
+
+    function readStoredTheme() {
+      try {
+        var store = themeStore();
+        var value = store && store.getItem(THEME_KEY);
+        return value === 'light' || value === 'dark' ? value : null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function saveTheme(theme) {
+      try {
+        var store = themeStore();
+        if (store) {
+          store.setItem(THEME_KEY, theme);
+        }
+      } catch (e) {
+        // Not persisting is acceptable; the toggle still works for this visit.
+      }
+    }
+
+    function applyTheme(theme) {
+      var next = theme === 'light' ? 'dark' : 'light';
+      state.theme = theme;
+      document.documentElement.setAttribute('data-theme', theme);
+      if (els.themeToggle) {
+        els.themeToggle.textContent = THEME_LABELS[next];
+        els.themeToggle.setAttribute('aria-label', 'Switch to ' + next + ' theme');
+      }
+    }
+
+    function toggleTheme() {
+      var theme = state.theme === 'light' ? 'dark' : 'light';
+      applyTheme(theme);
+      saveTheme(theme);
+      return theme;
+    }
+
+    applyTheme(readStoredTheme() || DEFAULT_THEME);
 
     function svgEl(name, attrs, text) {
       var el = document.createElementNS(SVG_NS, name);
@@ -345,6 +401,10 @@
       });
     });
 
+    if (els.themeToggle) {
+      els.themeToggle.addEventListener('click', toggleTheme);
+    }
+
     var ready = api.health().then(function (health) {
       state.today = health.today;
       var range = applyPreset(DEFAULT_PRESET_DAYS, state.today);
@@ -359,6 +419,7 @@
       state: state,
       load: load,
       selectPreset: selectPreset,
+      toggleTheme: toggleTheme,
       api: api
     };
   }
